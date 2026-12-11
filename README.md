@@ -5,7 +5,7 @@ Upload: https://github.com/emaildougb/onduty-incident-report/upload/main
 
 On-duty incident reporting for North Country EMS, Clark Fire District 13 and the Volcano Rescue Team (VRT): injury or illness, biological exposure, chemical exposure, and vehicle incidents.
 
-**Version 4.2** (10/31/2026)
+**Version 4.3** (12/10/2026)
 
 ## Links
 
@@ -29,6 +29,7 @@ On-duty incident reporting for North Country EMS, Clark Fire District 13 and the
 **Injury, biological, chemical:** hospital question (Yes shows who to call), then four steps with a progress bar and Back / Next at the bottom: when and where, the type's questions, what happened, review and send.
 **Vehicle:** at the scene card (do not leave the scene, call law enforcement, notify the on duty BC, Policy 327.3), quick questions with the severity bar, the details, review and send.
 **Receipt:** reference number with Copy, who has it (emailed or call them), what happens now (FD13 exposures: get with the DICO), save a PDF copy.
+**Supervisor filing (new in 4.3):** on the start screen, "Who is this report for?" Me or A crew member. A crew member shows the supervisor picker (Chief Shirley, DC Andrus, BC Boyce, BC Langdon, BC Madler, or someone else typed in) and "How do you know what happened?" Any chief can file for any agency (NCEMS, FD13, VRT). The crew member's name goes on the report; `filedBy`, `filedByRole` and `filedHow` are saved with it and show in the review, the emails, the chief view and the PDF. The receipt tells the supervisor to have the crew member read it and sign the paper copy. `?for=crew&by=boyce` in the link opens it already set up (for the CG Staff New report button later).
 **Reports (under the i):** unchanged from 3.3 for now. Moves to CG Staff in a later build.
 
 ## Notifications (new in 4.0)
@@ -62,6 +63,7 @@ Doug Boyce, Derek Langdon, Dennis Madler, Bryce Shirley, Chuck Andrus.
 
 ## Changelog
 
+- **4.3** (12/10/2026): A supervisor can file a report for a crew member, for any agency. Start screen asks who it's for. Filed by shows in the review, emails, chief view and PDF. The certify line and receipt change to fit. Link option `?for=crew&by=KEY` for CG Staff later
 - **4.2** (10/31/2026): VRT list shows BC Boyce as Battalion Chief (was VRT Incident Commander). Closing a report now shows. Before, Close saved the report as closed but it stayed in the list looking the same. The Reports list opens on Open (new and reviewed); filters are Open, New, Closed, All and the four types. A closed report has Reopen instead of Close. A message confirms Closed or Reviewed, and if the save fails it says why (no connection, or the account can't change reports) instead of doing nothing
 
 - **4.1** (10/31/2026): VRT list now Chief Shirley first, then BC Boyce (VRT IC), plus the on duty BC with the same "Which BC is on duty today?" pick as NCEMS and FD13. Agency switch colors: NCEMS green, FD13 red, VRT blue. "Throw it away" renamed "Delete this unfinished report"

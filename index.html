@@ -294,6 +294,25 @@ h3.sm{font-size:18px;font-weight:800}
       </div>
     </div>
 
+    <div class="field" id="for-wrap">
+      <span class="lbl" id="for-lbl">Who is this report for?</span>
+      <div class="seg" role="group" aria-labelledby="for-lbl" id="for-seg">
+        <button type="button" data-for="me" aria-pressed="true">Me</button>
+        <button type="button" data-for="crew" aria-pressed="false">A crew member</button>
+      </div>
+      <div id="sup-block" hidden style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+        <p class="note" style="margin:0">You're the supervisor filing for someone who can't, or you're doing it with them. Their name goes on the report and yours shows as the one who filed it. Any chief can file for any agency.</p>
+        <div class="field"><label class="lbl" for="s-sup">Your name (supervisor)</label>
+          <select class="sel" id="s-sup"><option value="">Pick one</option><option value="shirley">Chief Shirley</option><option value="andrus">DC Andrus</option><option value="boyce">BC Boyce</option><option value="langdon">BC Langdon</option><option value="madler">BC Madler</option><option value="other">Someone else</option></select>
+        </div>
+        <div class="field" id="s-sup-other-wrap" hidden><label class="lbl" for="s-sup-other">Your name and title</label><input class="inp" id="s-sup-other" autocomplete="off" placeholder="e.g. Captain Smith"></div>
+        <div class="field"><label class="lbl" for="s-sup-how">How do you know what happened?</label>
+          <select class="sel" id="s-sup-how"><option value="">Pick one</option><option>They told me</option><option>I saw it</option><option>Both</option></select>
+        </div>
+        <div class="err" id="e-sup" hidden></div>
+      </div>
+    </div>
+
     <section class="card pad notify" aria-labelledby="nt-title">
       <div>
         <h2 id="nt-title" style="font-size:16px;font-weight:800"></h2>
@@ -610,7 +629,7 @@ h3.sm{font-size:18px;font-weight:800}
 <div class="confirm-box" id="conf-box"><div style="font-size:16px;font-weight:800;margin-bottom:7px">Close this report?</div><div style="font-size:15px;color:var(--ink2);margin-bottom:14px;line-height:1.4">It stays in the system, marked closed. You can reopen it anytime.</div><button class="btn-primary" onclick="confirmClose()" style="margin-bottom:8px">Yes, close it</button><button class="btn-outline" onclick="cancelConf()">Cancel</button></div>
 <script>
 /* ===== During Duty Incident Report 4.0 (10/31/2026): crew side rebuilt from the makeover mockups ===== */
-var VERSION = '4.2';
+var VERSION = '4.3';
 function irToast(msg, bad) { var t = $('ir-toast'); if (!t) return; t.textContent = msg; t.style.background = bad ? '#8a2419' : '#1a1a1a'; t.style.visibility = 'visible'; clearTimeout(t._h); t._h = setTimeout(function () { t.style.visibility = 'hidden'; }, bad ? 6000 : 2500); }
 var DEFAULTS = { workerUrl: 'https://ncems-api.d-boyce.workers.dev/bin/incident-reports' };
 function cfg() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('ncems_ir_v4') || '{}')); } catch (e) { return Object.assign({}, DEFAULTS); } }
@@ -667,8 +686,36 @@ function personRow(r) {
 
 /* ---- state ---- */
 var S = null;
-function fresh(ag) { return { agency: ag || 'NCEMS', type: null, ans: {}, treat: null, hosp: null, bodies: { injury: [], biological: [], chemical: [] }, screen: 's-start', started: null }; }
+function fresh(ag) { return { agency: ag || 'NCEMS', forCrew: false, sup: '', supOther: '', supHow: '', type: null, ans: {}, treat: null, hosp: null, bodies: { injury: [], biological: [], chemical: [] }, screen: 's-start', started: null }; }
 S = fresh(lsGet('ir_last_agency', 'NCEMS'));
+
+/* ---- supervisor filing for a crew member (4.3). Any chief, any agency ---- */
+function supName() { if (!S.forCrew) return ''; if (S.sup === 'other') return S.supOther || ''; return S.sup && PEOPLE[S.sup] ? PEOPLE[S.sup].name : ''; }
+function supRole() { if (!S.forCrew) return ''; return S.sup && PEOPLE[S.sup] ? PEOPLE[S.sup].role : 'Supervisor'; }
+function renderFor() {
+  var bs = document.querySelectorAll('#for-seg button');
+  for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', (bs[i].getAttribute('data-for') === 'crew') === !!S.forCrew ? 'true' : 'false');
+  show('sup-block', !!S.forCrew);
+  sv('s-sup', S.sup); sv('s-sup-other', S.supOther); sv('s-sup-how', S.supHow);
+  show('s-sup-other-wrap', S.sup === 'other');
+  var nl = document.querySelector('label[for="f-name"]'); if (nl) nl.textContent = S.forCrew ? 'Crew member\u2019s name' : 'Your name';
+  var nameBox = $('f-name'); if (nameBox) nameBox.placeholder = S.forCrew ? 'The person who got hurt or exposed' : 'First and last name';
+}
+function supFromForm() { S.sup = gv('s-sup'); S.supOther = gv('s-sup-other'); S.supHow = gv('s-sup-how'); show('s-sup-other-wrap', S.sup === 'other'); show('e-sup', false); }
+function supReady() {
+  if (!S.forCrew) return true;
+  supFromForm();
+  var miss = [];
+  if (!supName()) miss.push('your name');
+  if (!S.supHow) miss.push('how you know what happened');
+  if (!miss.length) return true;
+  $('e-sup').textContent = 'Still needed: ' + miss.join(', ') + '.'; show('e-sup', true);
+  $('sup-block').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return false;
+}
+document.addEventListener('change', function (e) { if (e.target && /^s-sup/.test(e.target.id)) { supFromForm(); saveDraftSoon(); } });
+document.addEventListener('input', function (e) { if (e.target && e.target.id === 's-sup-other') supFromForm(); });
+(function () { try { var q = new URLSearchParams(location.search); if (q.get('for') === 'crew') { S.forCrew = true; var by = q.get('by'); if (by && PEOPLE[by]) S.sup = by; } } catch (e) {} })();
 
 /* ---- start screen ---- */
 var EXAMPLES = {
@@ -750,9 +797,12 @@ function showTab(t) {
 /* ---- starting a report ---- */
 function pickType(t) {
   if (S.type && S.started && !confirm('Start a new ' + TYPE_LABEL[t].toLowerCase() + ' report? The one you didn’t finish will be thrown away.')) return;
-  var ag = S.agency;
+  if (!supReady()) return;
+  var ag = S.agency, keep = { forCrew: S.forCrew, sup: S.sup, supOther: S.supOther, supHow: S.supHow };
   clearForm();
   S = fresh(ag);
+  Object.assign(S, keep);
+  renderFor();
   S.type = t; S.started = Date.now();
   ['injury', 'biological', 'chemical'].forEach(function (k) { S.bodies[k] = [{ part: '', side: '' }]; });
   setNow('f-date', 'f-time'); setNow('vf-date', 'vf-time');
@@ -956,6 +1006,7 @@ document.addEventListener('click', function (e) {
     saveDraftSoon(); return;
   }
   if (b.classList.contains('chip') && b.closest('[data-group]')) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); saveDraftSoon(); return; }
+  if (b.hasAttribute('data-for')) { S.forCrew = b.getAttribute('data-for') === 'crew'; renderFor(); return; }
   if (b.hasAttribute('data-ag')) { S.agency = b.getAttribute('data-ag'); lsSet('ir_last_agency', S.agency); renderAgency(); return; }
   if (b.hasAttribute('data-tr')) { S.treat = b.getAttribute('data-tr'); if (S.treat !== 'now') delete S.ans.inj2; paintTreat(); saveDraftSoon(); return; }
 });
@@ -973,7 +1024,7 @@ function need(errId, list) {
   return false;
 }
 function nextFromWhen() {
-  if (!need('e-when', [['your name', gv('f-name'), 'f-name'], ['the date', gv('f-date'), 'f-date'], ['the time', gv('f-time'), 'f-time'], ['where it happened', gv('f-location'), 'f-location']])) return;
+  if (!need('e-when', [[S.forCrew ? 'the crew member\u2019s name' : 'your name', gv('f-name'), 'f-name'], ['the date', gv('f-date'), 'f-date'], ['the time', gv('f-time'), 'f-time'], ['where it happened', gv('f-location'), 'f-location']])) return;
   openTypeBlocks(); go('s-type');
 }
 function nextFromType() {
@@ -1002,6 +1053,11 @@ function nextFromVForm() {
 
 /* ---- the report, same shape the chiefs' screens and PDF already read ---- */
 function buildReport() {
+  var r = buildReport0();
+  if (S.forCrew) { r.filedBy = supName(); r.filedByRole = supRole(); r.filedHow = S.supHow; }
+  return r;
+}
+function buildReport0() {
   var t = S.type, now = Date.now();
   if (t === 'vehicle') {
     var a = function (n) { return A('vq' + n); };
@@ -1040,6 +1096,7 @@ function rvBlock(title, edit, rows) {
 function yn(v) { return v === true ? 'Yes' : v === false ? 'No' : ''; }
 function buildReview() {
   var r = buildReport(), h = '';
+  if (r.filedBy) h += rvBlock('Filed by a supervisor', '', [['Filed by', r.filedBy + (r.filedByRole ? ', ' + r.filedByRole : '')], ['For', r.name || r.driver], ['How they know', r.filedHow]]);
   if (r.type === 'vehicle') {
     $('certify-text').textContent = 'This vehicle report is true and factual. I have not guessed, admitted fault or blamed anyone.';
     h += rvBlock('Quick questions', 's-v-quick', [['Severity', { green: 'Green', yellow: 'Yellow', orange: 'Orange', red: 'Red' }[r.severity]], ['Anyone hurt', yn(r.injured) + (r.injuredWho.length ? ', ' + r.injuredWho.join(', ') : '')], ['Patient on board', yn(r.patientOnboard)], ['Lights and siren', yn(r.emergent)], ['Police notified', yn(r.lawEnforcement)], ['Drivable', yn(r.drivable)], ['Other damage', yn(r.otherDamage)], ['Backing', yn(r.backing)], ['Spotter', yn(r.spotterUsed)], ['Contact', r.contact === false ? 'No, near miss' : yn(r.contact)], ['Chief notified', yn(r.bcNotifiedYN)], ['Out of service', yn(r.removeFromService)]]);
@@ -1053,6 +1110,7 @@ function buildReview() {
     if (r.type === 'chemical') h += rvBlock('The exposure', 's-type', [['Result', r.chemExposure ? 'Chemical exposure' : 'No exposure'], ['Chemical', r.chemName], ['Other products', r.chemOther], ['Decontaminated', r.chemDecon], ['How', r.routeOfExposure.join(', ')], ['Where', r.bodyParts.join(', ')], ['Symptoms', r.chemSymptoms], ['Within 48 hours', yn(r.chem48)]]);
     h += rvBlock('What happened', 's-what', [['Story', r.narrative, 1], ['Protective gear', r.ppe], ['Witnesses', r.witnesses]]);
   }
+  if (r.filedBy) $('certify-text').textContent = 'I am filing this for ' + (r.name || r.driver || 'the crew member') + ' as their supervisor. It is true as far as I know. They will read it and sign a paper copy.';
   $('rv-body').innerHTML = h;
   $('f-certify').checked = false; show('e-review', false);
 }
@@ -1068,7 +1126,7 @@ function urgentLine(r) {
 function emailOne(to, r, list) {
   if (!window.emailjs) return Promise.resolve(false);
   var u = urgentLine(r);
-  var msg = 'New During Duty Incident Report\n\nReference: ' + r.id + '\nAgency: ' + r.agency + '\nType: ' + TYPE_LABEL[r.type] + '\nFiled by: ' + (r.name || r.driver) + '\nWhen: ' + fmtDate(r.date) + ' ' + fmtTime(r.time) + '\nWhere: ' + (r.location || '') +
+  var msg = 'New During Duty Incident Report\n\nReference: ' + r.id + '\nAgency: ' + r.agency + '\nType: ' + TYPE_LABEL[r.type] + '\n' + (r.type === 'vehicle' ? 'Driver: ' : 'Employee: ') + (r.name || r.driver) + (r.filedBy ? '\nFiled by: ' + r.filedBy + (r.filedByRole ? ', ' + r.filedByRole : '') + ' (supervisor)' : '') + '\nWhen: ' + fmtDate(r.date) + ' ' + fmtTime(r.time) + '\nWhere: ' + (r.location || '') +
     (u ? '\n\nURGENT: ' + u : '') + '\n\nSent to: ' + list.map(function (x) { return PEOPLE[x.k].name; }).join(', ') +
     '\n\nOpen it: https://reports.northcountryems.org/ (tap the i, then Reports, and sign in). The details stay out of email on purpose.';
   return emailjs.send(EJS.serviceId, EJS.templateId, { unit_id: r.id, check_date: r.date, check_type: 'incident report', initials: r.name || r.driver || '', message: msg, flags_count: u ? 1 : 0, to_email: to }, EJS.publicKey)
@@ -1121,6 +1179,13 @@ function paintDone() {
     return '<li><span><b>' + p.name + '</b><small>' + st + '</small></span><a href="' + tel(p.phone) + '" aria-label="Call ' + p.name + '">Call</a></li>';
   }).join('');
   var n = [];
+  if (r.filedBy) {
+    var who = r.name || r.driver || 'the crew member';
+    n.push('<p><b>Filed by ' + esc(r.filedBy) + ' for ' + esc(who) + '.</b></p>');
+    n.push('<p>Before you\u2019re done: have ' + esc(who) + ' read the report and fix anything that\u2019s wrong, then print it or save the PDF and have them sign the paper copy.</p>');
+    n.push('<button class="btn go" onclick="myCopy()">Save PDF to sign</button>');
+    n.push('<p class="muted">The rest of this is for ' + esc(who) + ':</p>');
+  }
   if (r.agency === 'FD13' && (r.type === 'biological' || r.type === 'chemical')) {
     n.push('<p><b>Please get with the DICO, Chief Shirley.</b> The DICO will walk you through each step and guide you through the process.</p>');
     n.push('<p class="muted">Every exposure is different. Depending on what happened, the next step might be the emergency department, a clinic, or watching and waiting. The DICO will help you decide.</p>');
@@ -1138,7 +1203,7 @@ function paintDone() {
 }
 function copyRef() { var t = LAST ? LAST.r.id : ''; try { navigator.clipboard.writeText(t).then(function () { $('dn-copy').textContent = 'Copied'; setTimeout(function () { $('dn-copy').textContent = 'Copy'; }, 1500); }); } catch (e) {} }
 function myCopy() { if (!LAST) return; currentViewRep = LAST.r; pdfCurrentRep(); }
-function finish() { clearForm(); S = fresh(S.agency); NAV = ['s-start']; renderAgency(); renderDraft(); go('s-start', true); }
+function finish() { clearForm(); S = fresh(S.agency); NAV = ['s-start']; renderAgency(); renderFor(); renderDraft(); go('s-start', true); }
 
 /* ---- drafts: kept 4 hours on this phone (shared phones), then thrown away ---- */
 var DRAFT_HOURS = 4, draftT = null;
@@ -1172,7 +1237,7 @@ function resumeDraft() {
   renderVehQs();
   Object.keys(d.c).forEach(function (g) { setChips(g, d.c[g]); });
   ['vf-run', 'vf-case'].forEach(function (id) { if (d.f[id] !== undefined && $(id)) $(id).value = d.f[id]; });
-  paintYN(); vehUpdate(); renderVehCall();
+  paintYN(); vehUpdate(); renderVehCall(); renderFor();
   if (S.screen === 's-review') buildReview();
   NAV = d.nav && d.nav.length ? d.nav : ['s-start', S.screen];
   go(S.screen, true);
@@ -1197,7 +1262,7 @@ function openInfo() {
 
 /* ---- start ---- */
 document.addEventListener('DOMContentLoaded', function () {
-  renderTypes(); renderAgency(); renderDraft(); renderVehQs(); renderVehCall(); flushQueue();
+  renderTypes(); renderAgency(); renderFor(); renderDraft(); renderVehQs(); renderVehCall(); flushQueue();
 });
 function allAns(a){return a.every(function(q){return q!==null})}
 function anyYes(a){return a.some(function(q){return q===true})}
@@ -1232,7 +1297,7 @@ function rowHTML(label,val){return '<div class="frep-label">'+label+'</div><div 
 function rowHTMLraw(label,html){return '<div class="frep-label">'+label+'</div><div class="frep-value">'+html+'</div>'}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function viewRep(id){var r=allReps.find(function(x){return x.id===id});if(!r)return;currentViewRep=r;var tl={injury:'Injury/Illness',biological:'Biological Exposure',chemical:'Chemical Exposure',vehicle:'Vehicle Incident'};$('rep-sheet-title').textContent=tl[r.type]||r.type;var who=r.name||r.driver||'Unknown';var dt=new Date(r.submittedAt).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
-var body=rowHTMLraw('Report ID','<span style="font-family:monospace">'+esc(r.id)+'</span>')+rowHTML('Submitted',dt)+rowHTML('Agency',r.agency)+rowHTML('Status',r.status||'new')+'<div class="frep-divider"></div>'+rowHTML(r.type==='vehicle'?'Driver':'Employee',who)+rowHTML('Date of Incident',r.date)+rowHTML('Time',r.time)+rowHTML('Location',r.location);
+var body=rowHTMLraw('Report ID','<span style="font-family:monospace">'+esc(r.id)+'</span>')+rowHTML('Submitted',dt)+rowHTML('Agency',r.agency)+rowHTML('Status',r.status||'new')+'<div class="frep-divider"></div>'+rowHTML(r.type==='vehicle'?'Driver':'Employee',who)+(r.filedBy?rowHTML('Filed By',r.filedBy+(r.filedByRole?', '+r.filedByRole:'')+(r.filedHow?' ('+r.filedHow+')':'')):'')+rowHTML('Date of Incident',r.date)+rowHTML('Time',r.time)+rowHTML('Location',r.location);
 if(r.runNumber)body+=rowHTML('CRESA Run #',r.runNumber);
 if(r.type==='injury'){body+='<div class="frep-divider"></div>'+rowHTML('Seek Treatment',r.treatment)+rowHTML('Nature',(r.nature||[]).join(', '))+rowHTML('Activity',(r.activity||[]).join(', '))+rowHTML('Body Parts',(r.bodyParts||[]).join(', '))+rowHTML('PPE',r.ppe)}
 if(r.type==='biological'){body+='<div class="frep-divider"></div>'+rowHTML('Exposure Confirmed',r.exposureConfirmed?'YES - BC must complete Exposure Procedure':(r.contaminationOnly?'Contamination Only':'No'))+rowHTML('Decontamination',r.decon)+rowHTML('Route of Exposure',(r.routeOfExposure||[]).join(', '))+rowHTML('Type of Exposure',(r.typeOfExposure||[]).join(', '))+rowHTML('Body Parts',(r.bodyParts||[]).join(', '))+rowHTML('Source Hospital',r.hospital);if(r.exposureConfirmed){body+='<div style="background:var(--red);color:#fff;border-radius:6px;padding:8px 11px;font-size:12px;font-weight:800;margin:8px 0">Biological Exposure Procedure Required</div>'+bioProc(r)+'<label class="check-item'+(r.bioProcDone?' chk':'')+'" id="bio-proc-done" onclick="toggleChk(this,event)" style="margin-top:8px"><input type="checkbox"'+(r.bioProcDone?' checked':'')+'><div class="chk-box">'+(r.bioProcDone?'\u2713':'')+'</div><span class="chk-label">Biological Exposure Procedure completed</span></label>'}}
@@ -1257,7 +1322,7 @@ if(r.type==='injury')spec+='<h2>Injury / Illness Details</h2>'+R(F('Will Seek Tr
 if(r.type==='biological'){spec+='<h2>Biological Exposure Details</h2>'+R(F('Exposure Confirmed',r.exposureConfirmed?'YES - BC must complete Exposure Assessment immediately':(r.contaminationOnly?'Contamination Only':'No')),F('Decontamination',r.decon))+R(F('Route of Exposure',(r.routeOfExposure||[]).join(', ')),F('Type of Exposure',(r.typeOfExposure||[]).join(', ')))+R(F('Body Part(s) Affected',(r.bodyParts||[]).join(', ')),F('Source Hospital',r.hospital));if(r.exposureConfirmed)spec+=R(F('Biological Exposure Procedure',r.bioProcDone?'Completed':'REQUIRED - not yet completed'))+'<div style="border:1px solid #fca5a5;border-radius:6px;padding:8px 11px;margin:6px 0;font-size:12px;line-height:1.6">'+bioProc(r)+'</div>'}
 if(r.type==='chemical')spec+='<h2>Chemical Exposure Details</h2>'+R(F('Chemical / Substance',r.chemName),F('Exposure Confirmed',r.chemExposure?'YES':'No'))+R(F('Other Chemicals',r.chemOther),F('S/S Within 48h',r.chem48===true?'Yes':r.chem48===false?'No':'N/A'))+R(F('Decontamination',r.chemDecon),F('Route of Exposure',(r.routeOfExposure||[]).join(', ')))+R(F('Body Part(s) Affected',(r.bodyParts||[]).join(', ')))+R(F('Signs / Symptoms',r.chemSymptoms));
 if(r.type==='vehicle')spec+='<h2>Vehicle Incident Details</h2>'+R(F('Severity',(r.severity||'').toUpperCase()),F('Unit',r.unit))+R(F('Crew Members',r.crew),F('BC / Supervisor Notified',r.bcNotified))+R(F('Response Mode',(r.responseMode||[]).join(', ')),F('Incident Types',(r.incidentTypes||[]).join(', ')))+R(F('Weather',r.weather),F('Road Conditions',r.road))+R(F('Lighting',r.lighting),F('Traffic',r.traffic))+R(F('Estimated Speed',r.speed),F('Seatbelt',r.seatbelt))+R(F('Spotter',r.spotter),F('Patient Care Affected',r.patientCare))+R(F('CRESA Run #',r.runNumber),F('Police Case #',r.caseNumber))+'<h2>Assessment Answers</h2>'+R(F('Anyone Injured',YN(r.injured)),F('Patient Onboard',YN(r.patientOnboard)))+R(F('Emergent Response',YN(r.emergent)),F('Law Enforcement Notified',YN(r.lawEnforcement)))+R(F('Vehicle Drivable',YN(r.drivable)),F('Damage to Other Veh/Property',YN(r.otherDamage)))+R(F('Occurred While Backing',YN(r.backing)),F('Spotter Used',YN(r.spotterUsed)))+R(F('Contact / Near Miss',YN(r.contact)),F('Chief Officer Notified',YN(r.bcNotifiedYN)))+R(F('Immediate Removal From Service',YN(r.removeFromService)),F('Notifications',(r.notifications||[]).join(', ')))+'<h2>Supervisor Review</h2>'+R(F('Preliminary Finding',r.finding||'Pending'),F('Follow-Up Assigned',r.followupWho))+R(F('Training Needed',r.training),F('Maintenance Needed',r.maintenance))+R(F('Follow-Up Due Date',r.followupDate),F('Policy Concerns',r.policy))+R(F('Final Notes',r.finalNotes));
-win.document.write('<!DOCTYPE html><html><head><title>Incident Report '+r.id+'</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:0 auto;padding:28px;font-size:13px;color:#1e293b}h1{font-size:17px;font-weight:900;color:#b91c1c;margin-bottom:3px}h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#64748b;margin:14px 0 5px;border-bottom:1px solid #e2e8f0;padding-bottom:3px}.row{display:flex;gap:16px;margin-bottom:7px}.field{flex:1}.lbl{font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:.7px;margin-bottom:1px}.val{font-size:13px;font-weight:600;min-height:15px;line-height:1.4}.sig{border-bottom:1.5px solid #334155;margin-top:26px;margin-bottom:3px}.hdr{background:#b91c1c;color:#fff;padding:10px 18px;border-radius:6px;margin-bottom:16px}.warn{background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:11px;color:#78350f;margin-bottom:10px}.pdf-topbar{position:sticky;top:0;z-index:9;display:flex;gap:10px;background:#0f172a;padding:12px 16px;margin:-28px -28px 18px}.pdf-topbar button{flex:1;padding:13px;font-size:15px;font-weight:800;border:none;border-radius:7px;cursor:pointer;font-family:Arial,sans-serif}.pdf-back{background:#fff;color:#0f172a}.pdf-print{background:#b91c1c;color:#fff}@media print{body{padding:12px}.pdf-topbar{display:none}}</style></head><body><div class="pdf-topbar"><button class="pdf-back" onclick="goBack()">&larr; Back to App</button><button class="pdf-print" onclick="window.print()">Print / Save PDF</button></div><div class="hdr"><h1>DURING DUTY INCIDENT REPORT</h1><div style="font-size:10px;opacity:.75;letter-spacing:2px;text-transform:uppercase;margin-top:2px">North Country EMS &middot; Clark Fire District 13</div></div>'+(r.type==='vehicle'?'<div class="warn">This report is for internal safety, operational review, risk management, and administrative follow-up. Personnel shall provide factual information only.</div>':'')+'<h2>Report Information</h2><div class="row"><div class="field"><div class="lbl">Report ID</div><div class="val">'+r.id+'</div></div><div class="field"><div class="lbl">Type</div><div class="val">'+(tl[r.type]||r.type)+'</div></div><div class="field"><div class="lbl">Agency</div><div class="val">'+(r.agency||'-')+'</div></div></div><div class="row"><div class="field"><div class="lbl">Status</div><div class="val">'+(r.status||'New')+'</div></div><div class="field"><div class="lbl">Submitted</div><div class="val">'+new Date(r.submittedAt).toLocaleDateString()+'</div></div></div><h2>Personnel</h2><div class="row"><div class="field"><div class="lbl">'+(r.type==='vehicle'?'Driver':'Employee')+'</div><div class="val">'+who+'</div></div><div class="field"><div class="lbl">Date</div><div class="val">'+(r.date||'-')+'</div></div><div class="field"><div class="lbl">Time</div><div class="val">'+(r.time||'-')+'</div></div></div><div class="row"><div class="field"><div class="lbl">Location</div><div class="val">'+(r.location||'-')+'</div></div></div>'+spec+'<h2>Narrative</h2><div class="val" style="white-space:pre-wrap;line-height:1.6;min-height:60px">'+(r.narrative||'-')+'</div><h2>Comments</h2><div class="lbl">BC / Supervisor</div><div class="val" style="min-height:36px">'+(r.bcComments||'')+'</div><div class="lbl" style="margin-top:8px">HSO</div><div class="val" style="min-height:36px">'+(r.hsoComments||'')+'</div><h2>Signatures</h2><div class="row" style="margin-top:18px"><div class="field"><div class="sig"></div><div class="lbl">Employee / Driver Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div class="row" style="margin-top:16px"><div class="field"><div class="sig"></div><div class="lbl">Duty Officer / BC Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div class="row" style="margin-top:16px"><div class="field"><div class="sig"></div><div class="lbl">HSO Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div style="margin-top:24px;font-size:10px;color:#94a3b8;text-align:center">Created by D. Boyce &middot; North Country EMS / Clark Fire District 13 &middot; Policy Ref: Injury Reporting &middot; Generated '+new Date().toLocaleString()+'</div><scr'+'ipt>function goBack(){try{window.close()}catch(e){}setTimeout(function(){history.back()},250)}window.onload=function(){window.print()}<\/scr'+'ipt></body></html>');win.document.close()}
+win.document.write('<!DOCTYPE html><html><head><title>Incident Report '+r.id+'</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:0 auto;padding:28px;font-size:13px;color:#1e293b}h1{font-size:17px;font-weight:900;color:#b91c1c;margin-bottom:3px}h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#64748b;margin:14px 0 5px;border-bottom:1px solid #e2e8f0;padding-bottom:3px}.row{display:flex;gap:16px;margin-bottom:7px}.field{flex:1}.lbl{font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:.7px;margin-bottom:1px}.val{font-size:13px;font-weight:600;min-height:15px;line-height:1.4}.sig{border-bottom:1.5px solid #334155;margin-top:26px;margin-bottom:3px}.hdr{background:#b91c1c;color:#fff;padding:10px 18px;border-radius:6px;margin-bottom:16px}.warn{background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:11px;color:#78350f;margin-bottom:10px}.pdf-topbar{position:sticky;top:0;z-index:9;display:flex;gap:10px;background:#0f172a;padding:12px 16px;margin:-28px -28px 18px}.pdf-topbar button{flex:1;padding:13px;font-size:15px;font-weight:800;border:none;border-radius:7px;cursor:pointer;font-family:Arial,sans-serif}.pdf-back{background:#fff;color:#0f172a}.pdf-print{background:#b91c1c;color:#fff}@media print{body{padding:12px}.pdf-topbar{display:none}}</style></head><body><div class="pdf-topbar"><button class="pdf-back" onclick="goBack()">&larr; Back to App</button><button class="pdf-print" onclick="window.print()">Print / Save PDF</button></div><div class="hdr"><h1>DURING DUTY INCIDENT REPORT</h1><div style="font-size:10px;opacity:.75;letter-spacing:2px;text-transform:uppercase;margin-top:2px">North Country EMS &middot; Clark Fire District 13</div></div>'+(r.type==='vehicle'?'<div class="warn">This report is for internal safety, operational review, risk management, and administrative follow-up. Personnel shall provide factual information only.</div>':'')+'<h2>Report Information</h2><div class="row"><div class="field"><div class="lbl">Report ID</div><div class="val">'+r.id+'</div></div><div class="field"><div class="lbl">Type</div><div class="val">'+(tl[r.type]||r.type)+'</div></div><div class="field"><div class="lbl">Agency</div><div class="val">'+(r.agency||'-')+'</div></div></div><div class="row"><div class="field"><div class="lbl">Status</div><div class="val">'+(r.status||'New')+'</div></div><div class="field"><div class="lbl">Submitted</div><div class="val">'+new Date(r.submittedAt).toLocaleDateString()+'</div></div></div><h2>Personnel</h2>'+(r.filedBy?R(F('Filed By (Supervisor)',r.filedBy+(r.filedByRole?', '+r.filedByRole:'')),F('How the Supervisor Knows',r.filedHow)):'')+'<div class="row"><div class="field"><div class="lbl">'+(r.type==='vehicle'?'Driver':'Employee')+'</div><div class="val">'+who+'</div></div><div class="field"><div class="lbl">Date</div><div class="val">'+(r.date||'-')+'</div></div><div class="field"><div class="lbl">Time</div><div class="val">'+(r.time||'-')+'</div></div></div><div class="row"><div class="field"><div class="lbl">Location</div><div class="val">'+(r.location||'-')+'</div></div></div>'+spec+'<h2>Narrative</h2><div class="val" style="white-space:pre-wrap;line-height:1.6;min-height:60px">'+(r.narrative||'-')+'</div><h2>Comments</h2><div class="lbl">BC / Supervisor</div><div class="val" style="min-height:36px">'+(r.bcComments||'')+'</div><div class="lbl" style="margin-top:8px">HSO</div><div class="val" style="min-height:36px">'+(r.hsoComments||'')+'</div><h2>Signatures</h2><div class="row" style="margin-top:18px"><div class="field"><div class="sig"></div><div class="lbl">Employee / Driver Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div class="row" style="margin-top:16px"><div class="field"><div class="sig"></div><div class="lbl">Duty Officer / BC Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div class="row" style="margin-top:16px"><div class="field"><div class="sig"></div><div class="lbl">HSO Signature</div></div><div class="field"><div class="sig"></div><div class="lbl">Date</div></div></div><div style="margin-top:24px;font-size:10px;color:#94a3b8;text-align:center">Created by D. Boyce &middot; North Country EMS / Clark Fire District 13 &middot; Policy Ref: Injury Reporting &middot; Generated '+new Date().toLocaleString()+'</div><scr'+'ipt>function goBack(){try{window.close()}catch(e){}setTimeout(function(){history.back()},250)}window.onload=function(){window.print()}<\/scr'+'ipt></body></html>');win.document.close()}
 </script>
 <script>
 /* NCEMS haptics 1.0 (10/24/2026, same method as EP Checker 2.30): a light tick on every tap.
